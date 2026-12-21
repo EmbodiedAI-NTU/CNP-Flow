@@ -1,0 +1,49 @@
+# BAIR 64x64 flow-matching model (RIVER architecture) with our re-trained ldm-vq f8_small autoencoder.
+name: "bair_64"
+
+data:
+  data_root: data/bair64/BAIR64_h5/train
+  input_size: 64
+  crop_size: 64
+  frames_per_sample: 16
+  skip_frames: 0
+  random_horizontal_flip: False
+  aug: False
+  albumentations: True
+
+model:
+  sigma: 0.0000001
+  vector_field_regressor:
+    state_size: 4
+    state_res: [8, 8]
+    inner_dim: 768
+    depth: 4
+    mid_depth: 5
+    out_norm: "ln"
+  autoencoder:
+    type: "ldm-vq"
+    config: "f8_small"
+    ckpt_path: models/bair/vqvae.ckpt
+
+training:
+  batching:
+    batch_size: 16
+    num_workers: 7
+  optimizer:
+    learning_rate: 0.0001
+    weight_decay: 0.000005
+    num_warmup_steps: 5000
+    num_training_steps: 300000
+  num_observations: 30
+  condition_frames: 2
+  frames_to_generate: 28
+  loss_weights:
+    flow_matching_loss: 1.0
+
+evaluation:
+  batching:
+    batch_size: 4
+    num_workers: 7
+  num_observations: 30
+  condition_frames: 2
+  frames_to_generate: 28

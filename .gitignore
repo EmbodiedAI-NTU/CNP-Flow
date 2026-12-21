@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Editors
+.vscode/
+.idea/
+
+# Data, pretrained weights and experiment outputs
+data
+data/
+models/
+checkpoints/
+results/
+logs/
+wandb/
+.tfhub_cache/
+*.pt
+*.pth
+*.ckpt
+*.hdf5

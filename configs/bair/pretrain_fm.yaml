@@ -1,0 +1,43 @@
+# (Optional) BAIR stage 0: train the flow-matching model from scratch with N(0, I) noise
+# on top of our BAIR autoencoder (~10 epochs = 376,810 steps at batch 32, bf16). Output = models/bair/model.pth.
+model:
+  config_path: configs/bair/model.yaml
+  fm_ckpt: ""   # unused with --from_scratch (FM randomly initialised)
+
+data:
+  root: data/bair64/BAIR64_h5/train
+  crop_size: 64
+  val_videos: 200
+  split_seed: 42
+  num_workers: 8
+
+finetune_training:
+  encoder_ckpt: ""
+  batch_size: 32
+  eval_batch_size: 64
+  epochs: 100   # upper bound; --max_steps 376810 (10 epochs) stops training earlier
+  train_max_samples: 0
+  lr: 1.0e-4
+  weight_decay: 0.000005
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 5
+  eval_max_batches: 50
+  save_every: 5
+  val_max_samples: 2048
+
+  autoregressive_eval_every: 10
+  autoregressive_split: val
+  autoregressive_history_frames: 2
+  autoregressive_predict_frames: 15
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 2
+  autoregressive_max_videos: 16
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 3
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/bair_pretrain
+  metrics_dir: results/bair/pretrain

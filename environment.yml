@@ -1,0 +1,35 @@
+name: cnp-flow
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.10
+  - pip
+  - ffmpeg
+  - wget
+
+  - pip:
+      # PyTorch (tested on AMD MI300X / ROCm 7.2).
+      # For NVIDIA GPUs, replace the three lines below with the matching CUDA wheels, e.g.
+      #   --extra-index-url https://download.pytorch.org/whl/cu128  +  torch==2.11.0 torchvision==0.26.0
+      - --extra-index-url https://download.pytorch.org/whl/rocm7.2
+      - torch==2.11.0+rocm7.2
+      - torchvision==0.26.0+rocm7.2
+
+      - einops==0.7.0
+      - lpips==0.1.4
+      - h5py==3.14.0
+      - imageio==2.33.0
+      - imageio-ffmpeg==0.4.9
+      - numpy==1.26.4
+      - pillow
+      - pyyaml==6.0.1
+      - scipy==1.11.4
+      - torchdiffeq==0.2.3
+      - tqdm==4.66.1
+      - transformers==4.35.2
+
+      # FVD (TF-Hub I3D, SRVP protocol) and BAIR TFRecord conversion
+      - tensorflow==2.21.0
+      - tensorflow-hub==0.16.1

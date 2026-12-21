@@ -1,0 +1,105 @@
+# CLEVRER 128x128: 2 context frames -> 14 predicted frames (200 held-out videos of the train split for validation).
+model:
+  config_path: configs/clevrer/model.yaml
+  fm_ckpt: models/clevrer/model.pth
+
+data:
+  root: data/clevrer/clevrer_h5/train
+  crop_size: 128
+  val_videos: 200
+  split_seed: 42
+  num_workers: 8
+  noise_dir: data/clevrer/reverse_ode_noise/full
+
+# Stage 1: invert the pretrained FM (x1 -> x0) for every training triplet.
+reverse_ode:
+  num_steps: 20   # run with --reverse_method euler
+  batch_size: 64
+  num_workers: 8
+  chunk_size: 4096
+
+# Noise predictor q_phi(x0 | x_{t-2}, x_{t-1}): U-Net in the VQ latent space, outputs (mu, log_var).
+encoder:
+  base_ch: 64
+  ch_mult: [1, 2, 4, 8]
+  num_res_blocks: 2
+  attn_resolutions: [2]
+  dropout: 0.1
+  bottleneck_noise_scale: 0.01
+
+# Stage 2: fit the noise predictor to the reverse-ODE noise (Gaussian NLL + beta_kl * KL to N(0, I)).
+noise_encoder_training:
+  batch_size: 64
+  eval_batch_size: 64
+  epochs: 8
+  train_max_samples: 0
+  lr: 1.0e-4
+  weight_decay: 0.0
+  beta_kl: 1.0
+  beta_kl_warmup_epochs: 10
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 20
+  eval_max_batches: 100
+  save_every: 20
+  val_max_samples: 4096
+  autoregressive_eval_every: 20
+  autoregressive_split: val
+  autoregressive_history_frames: 2
+  autoregressive_predict_frames: 14
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 3
+  autoregressive_max_videos: 32
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 2
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/clevrer
+  metrics_dir: results/clevrer/noise_predictor
+
+# Stage 3: fine-tune the flow-matching model with x0 ~ q_phi(. | x_{t-2}, x_{t-1}) (noise predictor frozen).
+finetune_training:
+  encoder_ckpt: checkpoints/clevrer/encoder_latest.pt
+  batch_size: 128
+  eval_batch_size: 64
+  epochs: 8   # paper run: 8 epochs (77,168 steps) of a --max_steps 150000 LR schedule
+  train_max_samples: 0
+  lr: 5.0e-5
+  weight_decay: 0.0
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 4
+  eval_max_batches: 100
+  save_every: 4
+  val_max_samples: 4096
+  autoregressive_eval_every: 4
+  autoregressive_split: val
+  autoregressive_history_frames: 2
+  autoregressive_predict_frames: 14
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 3
+  autoregressive_max_videos: 32
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 2
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/clevrer
+  metrics_dir: results/clevrer/finetune
+
+# Evaluation (training/evaluate.py): 2 -> 14 on 256 videos drawn from the validation split (seed 42);
+# CNP samples use temperature 0.25.
+evaluation:
+  protocol: val_split
+  data_root: data/clevrer/clevrer_h5/val
+  val_videos: 256
+  context_frames: 2
+  predict_frames: 14
+  num_videos: 256
+  num_samples: 100
+  nfe: 10
+  seed: 42
+  temperature: 0.25

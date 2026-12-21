@@ -1,0 +1,103 @@
+# BAIR 64x64: 2 context frames -> 15 predicted frames (200 held-out videos of the train split for validation).
+model:
+  config_path: configs/bair/model.yaml
+  fm_ckpt: models/bair/model.pth
+
+data:
+  root: data/bair64/BAIR64_h5/train
+  crop_size: 64
+  val_videos: 200
+  split_seed: 42
+  num_workers: 8
+  noise_dir: data/bair64/reverse_ode_noise/full
+
+# Stage 1: invert the pretrained FM (x1 -> x0) for every training triplet.
+reverse_ode:
+  num_steps: 50   # run with --reverse_method rk4
+  batch_size: 64
+  num_workers: 8
+  chunk_size: 4096
+
+# Noise predictor q_phi(x0 | x_{t-2}, x_{t-1}): U-Net in the VQ latent space, outputs (mu, log_var).
+encoder:
+  base_ch: 64
+  ch_mult: [1, 2, 4, 8]
+  num_res_blocks: 2
+  attn_resolutions: [2]
+  dropout: 0.1
+  bottleneck_noise_scale: 0.01
+
+# Stage 2: fit the noise predictor to the reverse-ODE noise (Gaussian NLL + beta_kl * KL to N(0, I)).
+noise_encoder_training:
+  batch_size: 64
+  eval_batch_size: 64
+  epochs: 15
+  train_max_samples: 0
+  lr: 1.0e-4
+  weight_decay: 0.0
+  beta_kl: 0.0001
+  beta_kl_warmup_epochs: 5
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 5
+  eval_max_batches: 50
+  save_every: 5
+  val_max_samples: 2048
+  autoregressive_eval_every: 5
+  autoregressive_split: val
+  autoregressive_history_frames: 2
+  autoregressive_predict_frames: 15
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 3
+  autoregressive_max_videos: 16
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 3
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/bair
+  metrics_dir: results/bair/noise_predictor
+
+# Stage 3: fine-tune the flow-matching model with x0 ~ q_phi(. | x_{t-2}, x_{t-1}) (noise predictor frozen).
+finetune_training:
+  encoder_ckpt: checkpoints/bair/encoder_best.pt
+  batch_size: 64
+  eval_batch_size: 64
+  epochs: 15
+  train_max_samples: 0
+  lr: 5.0e-5
+  weight_decay: 0.0
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 5
+  eval_max_batches: 50
+  save_every: 5
+  val_max_samples: 2048
+  autoregressive_eval_every: 5
+  autoregressive_split: val
+  autoregressive_history_frames: 2
+  autoregressive_predict_frames: 15
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 3
+  autoregressive_max_videos: 16
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 3
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/bair
+  metrics_dir: results/bair/finetune
+
+# Evaluation (training/evaluate.py): 1 -> 15 on 256 videos held out from the training shards.
+evaluation:
+  protocol: val_split
+  data_root: data/bair64/BAIR64_h5/train
+  val_videos: 256
+  context_frames: 1
+  predict_frames: 15
+  num_videos: 256
+  num_samples: 100
+  nfe: 10
+  seed: 42

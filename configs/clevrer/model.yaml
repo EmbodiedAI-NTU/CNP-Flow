@@ -1,0 +1,60 @@
+# CLEVRER 128x128 flow-matching model (RIVER architecture). Pretrained weights: RIVER release.
+name: "clevrer"
+
+data:
+  type: "clevrer"
+  data_root: data/clevrer/clevrer_h5/train
+  input_size: 128
+  crop_size: 128
+  frames_per_sample: 16
+  skip_frames: 4
+  random_horizontal_flip: False
+  aug: True
+  albumentations: False
+
+model:
+  sigma: 0.0000001
+  vector_field_regressor:
+    state_size: 4
+    state_res: [16, 16]
+    inner_dim: 768
+    depth: 4
+    mid_depth: 5
+    out_norm: "ln"
+  autoencoder:
+    type: "ours"
+    ckpt_path: models/clevrer/vqvae.pth
+    encoder:
+      in_channels: 3
+      out_channels: 4
+    vector_quantizer:
+      num_embeddings: 8192
+      embedding_dimension: 4
+    decoder:
+      in_channels: 4
+      out_channels: 3
+
+training:
+  num_epochs: 100
+  batching:
+    batch_size: 16
+    num_workers: 7
+  optimizer:
+    learning_rate: 0.0001
+    weight_decay: 0.000005
+    num_warmup_steps: 5000
+    num_training_steps: 300000
+  num_observations: 16
+  condition_frames: 2
+  frames_to_generate: 14
+  loss_weights:
+    flow_matching_loss: 1.0
+
+evaluation:
+  batching:
+    batch_size: 4
+    num_workers: 8
+  num_observations: 16
+  condition_frames: 2
+  frames_to_generate: 14
+  steps: 100

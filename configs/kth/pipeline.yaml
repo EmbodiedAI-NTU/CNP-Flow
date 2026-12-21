@@ -1,0 +1,102 @@
+# KTH 64x64: 10 context frames -> 30 predicted frames (30 random videos held out for validation).
+model:
+  config_path: configs/kth/model.yaml
+  fm_ckpt: models/kth/model.pth
+
+data:
+  root: data/kth64/KTH64_h5
+  crop_size: 64
+  val_videos: 30
+  split_seed: 42
+  num_workers: 8
+  noise_dir: data/kth64/reverse_ode_noise/full
+
+# Stage 1: invert the pretrained FM (x1 -> x0) for every training triplet.
+reverse_ode:
+  num_steps: 100   # run with --reverse_method euler
+  batch_size: 64
+  num_workers: 8
+  chunk_size: 4096
+
+# Noise predictor q_phi(x0 | x_{t-2}, x_{t-1}): U-Net in the VQ latent space, outputs (mu, log_var).
+encoder:
+  base_ch: 64
+  ch_mult: [1, 2, 4, 8]
+  num_res_blocks: 2
+  attn_resolutions: [2]
+  dropout: 0.1
+  bottleneck_noise_scale: 0.01
+
+# Stage 2: fit the noise predictor to the reverse-ODE noise (Gaussian NLL + beta_kl * KL to N(0, I)).
+noise_encoder_training:
+  batch_size: 64
+  eval_batch_size: 64
+  epochs: 75
+  train_max_samples: 0
+  lr: 1.0e-4
+  weight_decay: 0.0
+  beta_kl: 1.0
+  beta_kl_warmup_epochs: 10
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 20
+  eval_max_batches: 50
+  save_every: 50
+  val_max_samples: 4096
+  autoregressive_eval_every: 50
+  autoregressive_split: srvp_test
+  autoregressive_history_frames: 10
+  autoregressive_predict_frames: 30
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 3
+  autoregressive_max_videos: 32
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 3
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/kth
+  metrics_dir: results/kth/noise_predictor
+
+# Stage 3: fine-tune the flow-matching model with x0 ~ q_phi(. | x_{t-2}, x_{t-1}) (noise predictor frozen).
+finetune_training:
+  encoder_ckpt: checkpoints/kth/encoder_best.pt
+  batch_size: 64
+  eval_batch_size: 64
+  epochs: 75
+  train_max_samples: 0
+  lr: 5.0e-5
+  weight_decay: 0.0
+  grad_clip: 1.0
+  eval_nfe: 20
+  eval_every: 20
+  eval_max_batches: 50
+  save_every: 50
+  val_max_samples: 4096
+  autoregressive_eval_every: 50
+  autoregressive_split: srvp_test
+  autoregressive_history_frames: 10
+  autoregressive_predict_frames: 30
+  autoregressive_nfe: 10
+  autoregressive_eval_batch_size: 32
+  autoregressive_modes_per_batch: 3
+  autoregressive_max_videos: 32
+  autoregressive_save_video: false
+  autoregressive_video_fps: 8
+  autoregressive_video_scale: 3
+  autoregressive_video_ext: mp4
+
+  checkpoint_dir: checkpoints/kth
+  metrics_dir: results/kth/finetune
+
+# Evaluation (training/evaluate.py): 10 -> 30, SRVP test sampling of persons 21-25.
+evaluation:
+  protocol: srvp_kth
+  data_root: data/kth64/KTH64_h5
+  context_frames: 10
+  predict_frames: 30
+  num_videos: 256
+  num_samples: 100
+  nfe: 10
+  seed: 42
